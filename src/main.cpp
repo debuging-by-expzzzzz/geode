@@ -1,8 +1,89 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/EditorUI.hpp>
+#include <Geode/ui/TextInput.hpp>
+#include <Geode/ui/Notification.hpp>
 #include "layout.hpp"
+#include "prompt.hpp"
 
 using namespace geode::prelude;
+
+class PromptPopup : public geode::Popup {
+protected:
+    EditorUI* m_ui = nullptr;
+    TextInput* m_input = nullptr;
+
+    bool init(EditorUI* ui) {
+        if (!Popup::init(360.f, 170.f)) return false;
+        m_ui = ui;
+        this->setTitle("Auto Layout");
+
+        m_input = TextInput::create(320.f, "extreme demon only wave 40 sec");
+        m_input->setCommonFilter(CommonFilter::Any);
+        m_input->setMaxCharCount(120);
+        m_mainLayer->addChildAtPosition(m_input, Anchor::Center, ccp(0.f, 8.f));
+
+        auto button = CCMenuItemSpriteExtra::create(
+            ButtonSprite::create("Create", "bigFont.fnt", "GJ_button_01.png", .8f),
+            this, menu_selector(PromptPopup::onCreate)
+        );
+        m_buttonMenu->addChildAtPosition(button, Anchor::Bottom, ccp(0.f, 30.f));
+        return true;
+    }
+
+    void onCreate(CCObject*);
+
+public:
+    static PromptPopup* create(EditorUI* ui) {
+        auto ret = new PromptPopup();
+        if (ret->init(ui)) {
+            ret->autorelease();
+            return ret;
+        }
+        delete ret;
+        return nullptr;
+    }
+};
+
+static void buildLayout(EditorUI* ui, std::string const& prompt) {
+    auto mod = Mod::get();
+    Config base;
+    base.length = static_cast<int>(mod->getSettingValue<int64_t>("length"));
+    base.bpm = static_cast<int>(mod->getSettingValue<int64_t>("bpm"));
+    base.difficulty = static_cast<int>(mod->getSettingValue<int64_t>("difficulty"));
+    base.height = static_cast<int>(mod->getSettingValue<int64_t>("height"));
+    base.wave = mod->getSettingValue<bool>("wave");
+    Config c = parsePrompt(prompt, base);
+
+    float last = 0.f;
+    for (auto obj : CCArrayExt<GameObject*>(ui->m_editorLayer->m_objects)) {
+        last = std::max(last, obj->getPositionX());
+    }
+    double startX = std::max(last + 300.f, 465.f);
+    startX = std::floor(startX / 30.0) * 30.0 + 15.0;
+
+    LayoutGen gen(startX, c.difficulty, std::random_device{}());
+    gen.height = c.height;
+    gen.wave = c.wave;
+    gen.cube = c.cube;
+    gen.spikes = c.spikes;
+    gen.orbs = c.orbs;
+    gen.pads = c.pads;
+    gen.platforms = c.platforms;
+
+    // одна вставка = один шаг отмены
+    ui->pasteObjects(gen.generate(c.length, c.bpm), false, false);
+
+    Notification::create(fmt::format(
+        "{} | {} sec | {}",
+        levelInfo(c.difficulty).name, c.length,
+        c.wave ? (c.cube ? "cube+wave" : "wave") : "cube"
+    ))->show();
+}
+
+void PromptPopup::onCreate(CCObject*) {
+    buildLayout(m_ui, m_input->getString());
+    this->onClose(nullptr);
+}
 
 class $modify(AutoLayoutUI, EditorUI) {
     bool init(LevelEditorLayer* editor) {
@@ -26,36 +107,6 @@ class $modify(AutoLayoutUI, EditorUI) {
     }
 
     void onLayout(CCObject*) {
-        createQuickPopup(
-            "Auto Layout",
-            "Add a new layout after your last object?",
-            "Cancel", "Create",
-            [this](auto, bool create) {
-                if (create) this->buildLayout();
-            }
-        );
-    }
-
-    void buildLayout() {
-        float last = 0.f;
-        for (auto obj : CCArrayExt<GameObject*>(m_editorLayer->m_objects)) {
-            last = std::max(last, obj->getPositionX());
-        }
-        double startX = std::max(last + 300.f, 465.f);
-        startX = std::floor(startX / 30.0) * 30.0 + 15.0;
-
-        auto mod = Mod::get();
-        LayoutGen gen(
-            startX,
-            static_cast<int>(mod->getSettingValue<int64_t>("difficulty")),
-            std::random_device{}()
-        );
-        auto data = gen.generate(
-            static_cast<int>(mod->getSettingValue<int64_t>("length")),
-            static_cast<int>(mod->getSettingValue<int64_t>("bpm")),
-            mod->getSettingValue<bool>("ship")
-        );
-        // одна вставка = один шаг отмены
-        this->pasteObjects(data, false, false);
+        PromptPopup::create(this)->show();
     }
 };

@@ -36,6 +36,13 @@
             gap = style == 1 ? std::max(2, baseGap - 1) : style == 4 ? std::max(3, baseGap) :
                   style == 5 ? std::min(6, baseGap + 2) : baseGap;
             bottom = std::clamp(bottom, 1, 9 - gap);
+            // новый кусок начинается на доле: тянем прямой проход до неё
+            while (part > 0 && time < stop && std::fmod(t0 + time - offset + 100 * beatTime, beatTime) > BLOCK / unitsPerSec(speed)) {
+                for (int r = 0; r < 10; r++)
+                    if (r < bottom || r >= bottom + gap) cell(1, 0, r);
+                x += BLOCK;
+                time += BLOCK / unitsPerSec(speed);
+            }
             // смена режима между кусками
             if (part > 0) {
                 // скорость растёт по ходу уровня
@@ -58,8 +65,8 @@
                     gate(flipped ? 11 : 10, bottom, gap);
                 }
             }
-            int step = style == 4 ? (diff >= 5 ? 2 : 3) : levelInfo(diff).step;
-            int columns = rand(10, 18);
+            int step = style == 4 ? (diff >= 5 ? 2 : 3) : levelInfo(diff).step + rand(0, 1);
+            int columns = rand(8, 22);
             for (int c = 0; c < columns && time < stop; c++) {
                 for (int r = 0; r < bottom; r++) cell(1, 0, r);
                 for (int r = bottom + gap; r < 10; r++) cell(1, 0, r);

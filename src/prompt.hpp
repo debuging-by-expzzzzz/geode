@@ -7,7 +7,7 @@
 
 struct Config {
     int length = 30, bpm = 130, difficulty = 6, height = 0;
-    bool wave = true, cube = true, spikes = true, orbs = true, pads = true, platforms = true;
+    bool wave = true, cube = true, spikes = true, orbs = false, pads = false, platforms = true;
 };
 
 // Разбор промпта по ключевым словам (английский или транслит)

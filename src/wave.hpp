@@ -1,0 +1,86 @@
+// часть структуры LayoutGen, подключается из layout.hpp
+    // стена из cube порталов, чтобы нельзя было пролететь мимо
+    void cubeExit() {
+        for (int i = 0; i < 4; i++) add(12, x, 45 + i * 90);
+        x += 10 * BLOCK;
+    }
+    // порталы на всю высоту прохода, чтобы их нельзя было пропустить
+    void gate(int id, int bottom, int gap) {
+        for (int r = bottom; r < bottom + gap; r++) add(id, x, 15 + r * BLOCK);
+    }
+    static double unitsPerSec(int portal) {
+        return portal == 203 ? 468.0 : portal == 202 ? 387.42 : SPEED;
+    }
+    void waveSection(double seconds) {
+        double stop = time + seconds - 1.3; // 1.3 с уходит на выход
+        add(660, x, 45); // wave портал
+        x += 9 * BLOCK;
+        time += 9 * BLOCK / SPEED;
+        int baseGap = height > 0 ? height : levelInfo(diff).gap;
+        int gap = baseGap, bottom = 2, dir = 1;
+        bool mini = false, flipped = false;
+        int speed = 201, style = -1;
+        std::vector<int> styles;
+        for (int part = 0; time < stop; part++) {
+            // 0 зигзаг, 1 спам по прямой, 2 диагонали, 3 пила, 4 ступеньки, 5 шипы
+            if (part % 2 == 0) {
+                style = 4; // каждый второй кусок это ступеньки
+            } else {
+                if (styles.empty()) {
+                    styles = {0, 1, 2, 3, 5};
+                    std::shuffle(styles.begin(), styles.end(), rng);
+                }
+                style = styles.back();
+                styles.pop_back();
+            }
+            gap = style == 1 ? std::max(2, baseGap - 1) : style == 4 ? std::max(3, baseGap) :
+                  style == 5 ? std::min(6, baseGap + 2) : baseGap;
+            bottom = std::clamp(bottom, 1, 9 - gap);
+            // смена режима между кусками
+            if (part > 0) {
+                // скорость растёт по ходу уровня
+                double progress = time / total;
+                int target = 201;
+                if (diff >= 6 && progress > 0.3) target = 202;
+                if (diff >= 8 && progress > 0.65) target = 203;
+                if (target != speed) {
+                    speed = target;
+                    gate(speed, bottom, gap);
+                }
+                // мини на спаме, обычный размер на шипах
+                bool wantMini = diff >= 7 && style != 5 && (style == 1 || rand(0, 2) == 0);
+                if (wantMini != mini) {
+                    mini = wantMini;
+                    gate(mini ? 101 : 99, bottom, gap);
+                }
+                if (diff >= 5 && rand(0, diff >= 9 ? 1 : 2) == 0) {
+                    flipped = !flipped;
+                    gate(flipped ? 11 : 10, bottom, gap);
+                }
+            }
+            int step = style == 4 ? (diff >= 5 ? 2 : 3) : levelInfo(diff).step;
+            int columns = rand(10, 18);
+            for (int c = 0; c < columns && time < stop; c++) {
+                for (int r = 0; r < bottom; r++) cell(1, 0, r);
+                for (int r = bottom + gap; r < 10; r++) cell(1, 0, r);
+                // шипы по очереди снизу и сверху
+                if (style == 5 && c % 5 == 3) {
+                    if ((c / 5) % 2 == 0) cell(8, 0, bottom);
+                    else cell(8, 0, bottom + gap - 1, true);
+                }
+                x += BLOCK;
+                time += BLOCK / unitsPerSec(speed);
+                if (style == 1 || style == 5 || c % step != step - 1) continue;
+                bool turn = style == 0 ? rand(0, 2) == 0 : style == 3 ? (c / step) % 2 == 1 : false;
+                if (turn || bottom + dir < 1 || bottom + dir > 9 - gap) dir = -dir;
+                if (bottom + dir >= 1 && bottom + dir <= 9 - gap) bottom += dir;
+            }
+        }
+        // вернуть всё к обычному перед кубом
+        if (speed != 201) gate(201, bottom, gap);
+        if (mini) gate(99, bottom, gap);
+        if (flipped) gate(10, bottom, gap);
+        x += 3 * BLOCK;
+        cubeExit();
+        time += 13 * BLOCK / SPEED;
+    }

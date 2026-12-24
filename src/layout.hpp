@@ -36,6 +36,7 @@ struct LayoutGen {
     int lastPattern = -1;
     std::vector<int> bag;  // паттерны, которые ещё не выпадали в этом круге
     double time = 0;       // сколько секунд уже построено
+    double total = 30;     // заказанная длина
     bool wave = true;
     bool cube = true;
     bool spikes = true, orbs = true, pads = true, platforms = true;
@@ -72,7 +73,8 @@ struct LayoutGen {
         bag.pop_back();
         switch (lastPattern) {
             case 0: { // шипы
-                int n = rand(levelInfo(diff).minSpikes, levelInfo(diff).maxSpikes);
+                int low = time < total * 0.5 ? 1 : levelInfo(diff).minSpikes;
+                int n = rand(low, levelInfo(diff).maxSpikes);
                 minRest = 2;
                 for (int i = 0; i < n; i++) cell(8, i, 0);
                 return n;
@@ -98,140 +100,3 @@ struct LayoutGen {
             case 5: { // островки над шипами
                 minRest = 4;
                 int islands = rand(2, diff > 5 ? 4 : 3);
-                for (int k = 0; k < islands; k++) {
-                    cell(1, k * 4, 0); cell(1, k * 4 + 1, 0);
-                    if (k + 1 < islands) { cell(8, k * 4 + 2, 0); cell(8, k * 4 + 3, 0); }
-                }
-                return islands * 4 - 2;
-            }
-            case 6: { // шип на длинной платформе
-                minRest = 4;
-                for (int i = 0; i < 9; i++) cell(1, i, 0);
-                cell(8, 5, 1);
-                return 9;
-            }
-            case 7: { // розовый пад через шип
-                minRest = 3;
-                add(140, x, 2);
-                cell(8, 2, 0);
-                return 5;
-            }
-            default: { // жёлтый орб над шипами
-                minRest = 2;
-                for (int i = 2; i <= 6; i++) cell(8, i, 0);
-                cell(36, 4, 1);
-                return 10;
-            }
-        }
-    }
-
-    // стена из cube порталов, чтобы нельзя было пролететь мимо
-    void cubeExit() {
-        for (int i = 0; i < 4; i++) add(12, x, 45 + i * 90);
-        x += 10 * BLOCK;
-    }
-
-    // порталы на всю высоту прохода, чтобы их нельзя было пропустить
-    void gate(int id, int bottom, int gap) {
-        for (int r = bottom; r < bottom + gap; r++) add(id, x, 15 + r * BLOCK);
-    }
-
-    static double unitsPerSec(int portal) {
-        return portal == 203 ? 468.0 : portal == 202 ? 387.42 : SPEED;
-    }
-
-    void waveSection(double seconds) {
-        double stop = time + seconds - 1.3; // 1.3 с уходит на выход
-        add(660, x, 45); // wave портал
-        x += 9 * BLOCK;
-        time += 9 * BLOCK / SPEED;
-        int baseGap = height > 0 ? height : levelInfo(diff).gap;
-        int gap = baseGap, bottom = 2, dir = 1;
-        bool mini = false, flipped = false;
-        int speed = 201, style = -1;
-        std::vector<int> styles;
-        for (int part = 0; time < stop; part++) {
-            // 0 зигзаг, 1 спам по прямой, 2 диагонали, 3 пила, 4 ступеньки
-            if (part % 2 == 0) {
-                style = 4; // каждый второй кусок это ступеньки
-            } else {
-                if (styles.empty()) {
-                    styles = {0, 1, 2, 3};
-                    std::shuffle(styles.begin(), styles.end(), rng);
-                }
-                style = styles.back();
-                styles.pop_back();
-            }
-            gap = style == 1 ? std::max(2, baseGap - 1) : style == 4 ? std::max(3, baseGap) : baseGap;
-            bottom = std::clamp(bottom, 1, 9 - gap);
-
-            // смена режима между кусками
-            if (part > 0) {
-                if (diff >= 6 && rand(0, 1)) {
-                    speed = diff >= 8 ? rand(201, 203) : rand(201, 202);
-                    gate(speed, bottom, gap);
-                }
-                if (diff >= 7 && rand(0, 2) == 0) {
-                    mini = !mini;
-                    gate(mini ? 101 : 99, bottom, gap);
-                }
-                if (diff >= 5 && rand(0, 2) == 0) {
-                    flipped = !flipped;
-                    gate(flipped ? 11 : 10, bottom, gap);
-                }
-            }
-
-            int step = style == 4 ? (diff >= 5 ? 2 : 3) : levelInfo(diff).step;
-            int columns = rand(10, 18);
-            for (int c = 0; c < columns && time < stop; c++) {
-                for (int r = 0; r < bottom; r++) cell(1, 0, r);
-                for (int r = bottom + gap; r < 10; r++) cell(1, 0, r);
-                x += BLOCK;
-                time += BLOCK / unitsPerSec(speed);
-                if (style == 1 || c % step != step - 1) continue;
-                bool turn = style == 0 ? rand(0, 2) == 0 : style == 3 ? (c / step) % 2 == 1 : false;
-                if (turn || bottom + dir < 1 || bottom + dir > 9 - gap) dir = -dir;
-                if (bottom + dir >= 1 && bottom + dir <= 9 - gap) bottom += dir;
-            }
-        }
-        // вернуть всё к обычному перед кубом
-        if (speed != 201) gate(201, bottom, gap);
-        if (mini) gate(99, bottom, gap);
-        if (flipped) gate(10, bottom, gap);
-        x += 3 * BLOCK;
-        cubeExit();
-        time += 13 * BLOCK / SPEED;
-    }
-
-    std::string generate(int seconds, int bpm) {
-        double beat = SPEED * 60.0 / bpm;
-        double nextWave = rand(3, 7);
-        while (seconds - time > 0.5) {
-            double left = seconds - time;
-            if (wave && left >= 4 && (!cube || time >= nextWave)) {
-                // не оставлять в конце огрызок короче 3 секунд
-                double length = rand(5, 9);
-                if (left - length < 3) length = left;
-                waveSection(length);
-                nextWave = time + rand(3, 7);
-                continue;
-            }
-            if (!cube && left < 4) break;
-            size_t before = out.size();
-            double start = x;
-            int width = cubePattern();
-            int rest = std::max(levelInfo(diff).rest, minRest);
-            double next = start + std::ceil((width + rest) * BLOCK / beat) * beat;
-            if (time + (next - start) / SPEED > seconds) {
-                out.resize(before); // не помещается по длине
-                break;
-            }
-            x = next;
-            time += (next - start) / SPEED;
-        }
-        // метка конца: блок высоко над игроком, чтобы длина совпала
-        double tail = std::max(0.0, seconds - time) * SPEED;
-        add(1, x + tail, 15 + 12 * BLOCK);
-        return out;
-    }
-};

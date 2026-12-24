@@ -8,6 +8,11 @@
     void gate(int id, int bottom, int gap) {
         for (int r = bottom; r < bottom + gap; r++) add(id, x, 15 + r * BLOCK);
     }
+    // наклонный блок 45 градусов (id 289), с отражением по X и Y
+    void slope(int row, bool flipX, bool flipY) {
+        add(289, x, 15 + row * BLOCK, flipY);
+        if (flipX) out.insert(out.size() - 1, ",4,1");
+    }
     static double unitsPerSec(int portal) {
         return portal == 203 ? 468.0 : portal == 202 ? 387.42 : SPEED;
     }
@@ -68,8 +73,21 @@
             int step = style == 4 ? (diff >= 5 ? 2 : 3) : levelInfo(diff).step + rand(0, 1);
             int columns = rand(8, 22);
             for (int c = 0; c < columns && time < stop; c++) {
-                for (int r = 0; r < bottom; r++) cell(1, 0, r);
-                for (int r = bottom + gap; r < 10; r++) cell(1, 0, r);
+                // сначала решаем, сдвигается ли проход в этой колонке
+                int move = 0;
+                if (style != 1 && style != 5 && c % step == step - 1) {
+                    bool turn = style == 0 ? rand(0, 2) == 0 : style == 3 ? (c / step) % 2 == 1 : false;
+                    if (turn || bottom + dir < 1 || bottom + dir > 9 - gap) dir = -dir;
+                    if (bottom + dir >= 1 && bottom + dir <= 9 - gap) move = dir;
+                }
+                int floor = move < 0 ? bottom - 1 : bottom;    // ряд наклона снизу
+                int roof = bottom + gap + (move < 0 ? -1 : 0); // ряд наклона сверху
+                for (int r = 0; r < floor; r++) cell(1, 0, r);
+                for (int r = roof + (move ? 1 : 0); r < 10; r++) cell(1, 0, r);
+                if (move) {
+                    slope(floor, move < 0, false);
+                    slope(roof, move > 0, true);
+                }
                 // шипы по очереди снизу и сверху
                 if (style == 5 && c % 5 == 3) {
                     if ((c / 5) % 2 == 0) cell(8, 0, bottom);
@@ -77,10 +95,7 @@
                 }
                 x += BLOCK;
                 time += BLOCK / unitsPerSec(speed);
-                if (style == 1 || style == 5 || c % step != step - 1) continue;
-                bool turn = style == 0 ? rand(0, 2) == 0 : style == 3 ? (c / step) % 2 == 1 : false;
-                if (turn || bottom + dir < 1 || bottom + dir > 9 - gap) dir = -dir;
-                if (bottom + dir >= 1 && bottom + dir <= 9 - gap) bottom += dir;
+                bottom += move;
             }
         }
         // вернуть всё к обычному перед кубом

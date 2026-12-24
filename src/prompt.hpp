@@ -6,7 +6,8 @@
 #include <vector>
 
 struct Config {
-    int length = 30, bpm = 130, difficulty = 6, height = 0;
+    int length = 30, bpm = 130, difficulty = 6, height = 0, offset = 0;
+    unsigned long long seed = 0; // 0 = случайный
     bool wave = true, cube = true, spikes = true, orbs = false, pads = false, platforms = true;
 };
 
@@ -31,6 +32,11 @@ inline Config parsePrompt(std::string text, Config c) {
         bool only = prev == "only" || prev == "tolko";
         // число после слова или перед ним: "height 3" / "3 height"
         int num = isNumber(next) ? std::stoi(next) : isNumber(prev) ? std::stoi(prev) : -1;
+
+        // "seed 123456789012" повторяет конкретный лэйаут
+        if (s == "seed" && !next.empty() && next.size() <= 13 &&
+            std::all_of(next.begin(), next.end(), [](unsigned char d) { return std::isdigit(d); }))
+            c.seed = std::stoull(next);
 
         if (starts(s, "wave") || starts(s, "veiv") || starts(s, "vejv")) {
             c.wave = on;
@@ -59,6 +65,7 @@ inline Config parsePrompt(std::string text, Config c) {
         else if (s == "extreme" || starts(s, "ekstr")) c.difficulty = 10;
         else if ((starts(s, "height") || starts(s, "vysot") || s == "gap") && num >= 0) c.height = std::clamp(num, 2, 6);
         else if ((starts(s, "sec") || starts(s, "sek") || starts(s, "length") || starts(s, "dlin")) && num >= 0) c.length = std::clamp(num, 10, 180);
+        else if (s == "offset" && num >= 0) c.offset = std::clamp(num, 0, 5000);
         else if (s == "bpm" && num >= 0) c.bpm = std::clamp(num, 60, 220);
     }
     if (!c.wave && !c.cube) c.cube = true;

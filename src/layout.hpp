@@ -7,8 +7,8 @@
 
 struct Level {
     char const* name;
-    int minSpikes, maxSpikes, rest; // шипы подряд и запас между препятствиями
-    int gap, step;                  // вейв: высота прохода и как часто он сдвигается
+    int minSpikes, maxSpikes, rest;
+    int gap, step;
 };
 
 inline Level const& levelInfo(int d) {
@@ -22,17 +22,20 @@ inline Level const& levelInfo(int d) {
     return levels[std::clamp(d, 1, 10) - 1];
 }
 
-// Координаты как в строке уровня: клетка 30, ряд 0 стоит на земле (y = 15).
 struct LayoutGen {
     static constexpr double BLOCK = 30.0;
-    static constexpr double SPEED = 311.58; // обычная скорость, units/sec
+    static constexpr double SPEED = 311.58;
 
     std::string out;
     std::mt19937 rng;
     double x;
     int diff;
-    int height = 0;    // высота прохода вейва (клетки), 0 = по сложности
-    int minRest = 0;   // минимальный запас после последнего препятствия
+    int height = 0;
+    int minRest = 0;
     int lastPattern = -1;
-    std::vector<int> bag;  // паттерны, которые ещё не выпадали в этом круге
-    double time
+    std::vector<int> bag;
+    double time = 0;
+    double total = 30;
+    bool wave = true;
+    bool cube = true;
+    bool spikes = true, orbs = true, pads =

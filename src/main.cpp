@@ -61,8 +61,13 @@ static void buildLayout(EditorUI* ui, std::string const& prompt) {
     double startX = std::max(last + 300.f, 465.f);
     startX = std::floor(startX / 30.0) * 30.0 + 15.0;
 
-    LayoutGen gen(startX, c.difficulty, std::random_device{}());
+    // триллион вариантов: seed от 1 до 1 000 000 000 000
+    std::random_device rd;
+    std::mt19937_64 mix((static_cast<std::uint64_t>(rd()) << 32) ^ rd());
+    std::uint64_t seed = c.seed ? c.seed : 1 + mix() % 1000000000000ULL;
+    LayoutGen gen(startX, c.difficulty, seed);
     gen.height = c.height;
+    gen.offset = c.offset / 1000.0;
     gen.wave = c.wave;
     gen.cube = c.cube;
     gen.spikes = c.spikes;
@@ -74,10 +79,10 @@ static void buildLayout(EditorUI* ui, std::string const& prompt) {
     ui->pasteObjects(gen.generate(c.length, c.bpm), false, false);
 
     Notification::create(fmt::format(
-        "{} | {} sec | {}",
+        "{} | {} sec | {} | seed {}",
         levelInfo(c.difficulty).name, c.length,
-        c.wave ? (c.cube ? "cube+wave" : "wave") : "cube"
-    ))->show();
+        c.wave ? (c.cube ? "cube+wave" : "wave") : "cube", seed
+    ), NotificationIcon::None, 5.f)->show();
 }
 
 void PromptPopup::onCreate(CCObject*) {
